@@ -1,0 +1,7 @@
+node_modules/
+.cache/
+dist/
+scene.png
+screens/
+*.log
+Agentic-Coder-Academy.zip
