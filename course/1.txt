@@ -1,0 +1,124 @@
+The Agentic Coding Loop|دورة البرمجة الوكيلة
+Two clients book the same chair at 10:00. Your agent adds a disabled button, runs the UI tests and reports success. Would you ship it?|حجز زبونان الكرسي نفسه في العاشرة. عطّل الوكيل الزر بعد الضغط واجتاز اختبارات الواجهة وأعلن النجاح. هل تنشر التغيير؟
+An agent can inspect files, choose actions and revise a patch after seeing results. You decide what counts as success. Start with an invariant, a rule that must stay true even if the interface changes. Here it is “at most one confirmed reservation per chair and time slot.” A disabled button only controls one browser.|يستطيع الوكيل فحص الملفات واختيار إجراء وتعديل الحل بعد رؤية النتائج. أنت تحدد معيار النجاح. ابدأ بقاعدة يجب أن تبقى صحيحة حتى عند تغيير الواجهة. هنا نريد حجزاً مؤكداً واحداً على الأكثر لكل كرسي وفترة. تعطيل الزر يؤثر في متصفح واحد فقط.
+Give the agent a narrow investigation first. Require a failing example before edits. Then inspect its proposed change at the point where both requests meet, the database. Run the same example again and try a nearby case that must still work. If the result contradicts the rule, feed that observation back into the next iteration.|كلّف الوكيل أولاً بتحقيق محدود واطلب مثالاً يفشل قبل التعديل. راجع التغيير المقترح عند نقطة التقاء الطلبين، أي قاعدة البيانات. أعد تشغيل المثال وجرّب حالة قريبة يجب أن تظل صالحة. إذا خالفت النتيجة القاعدة فأعد الملاحظة للوكيل في الجولة التالية.
+# Acceptance test sketch • two independent sessions\nresults = concurrently(book_A, book_B)\nassert sorted(results) == [201, 409]\nassert confirmed(chair=2, slot="10:00") == 1
+Define|حدّد
+201 means created and 409 signals a conflict. Agree on these outcomes before the agent sees the test results.|يعني 201 إنشاء الحجز ويشير 409 إلى تعارض. اتفق على النتيجتين قبل أن يرى الوكيل نتائج الاختبار.
+Delegate|فوّض
+Ask for a reproducible failing test with separate connections and a minimal patch. Keep payment and the UI outside the change.|اطلب اختباراً يفشل بشكل متكرر باستخدام اتصالين مستقلين وتعديلاً محدوداً. استبعد الدفع والواجهة.
+Verify|تحقّق
+Two successful replies or two stored rows break the contract. Check both replies and final state in a database matching production.|ردّان ناجحان أو سجلان محفوظان يخالفان الاتفاق. افحص الردود والحالة النهائية في قاعدة مماثلة للإنتاج.
+Write the control case that would expose an overly strict fix.|اكتب حالة تكشف حلاً مفرطاً في التقييد.
+Book chairs 2 and 3 at 10:00. Both must succeed. A unique rule on time alone would reject the second, so the chair belongs in the key.|احجز الكرسيين 2 و3 في العاشرة. يجب نجاحهما معاً. شرط التفرد على الوقت وحده يرفض الثاني، لذلك يشارك الكرسي في المفتاح.
+Which evidence tests the original failure?|أي دليل يختبر الخلل الأصلي؟
+Two simultaneous requests and a count of stored bookings|طلبان متزامنان مع عدّ الحجوزات المحفوظة
+A screenshot of the disabled button|صورة للزر المعطّل
+Two clicks in a single browser|نقرتان في متصفح واحد
+Find the shared state.|حدّد الحالة المشتركة.
+Separate clients bypass the same button. Observing both the responses and the database catches a false success as well as duplicate writes.|لكل زبون زر مستقل. فحص الردود وقاعدة البيانات يكشف النجاح الوهمي والكتابة المكررة معاً.
+An agent prevents duplicate receipts by blocking every repeat buyer. Which test exposes the regression?|منع الوكيل تكرار الإيصالات بحظر كل مشترٍ سابق. أي اختبار يكشف الخلل؟
+Same buyer, two distinct order IDs|المشتري نفسه مع طلبيتين مختلفتين
+Same request delivered twice|الطلب نفسه مرتين
+New buyer, first purchase|مشترٍ جديد في أول عملية
+A receipt belongs to an order. Replaying one order exercises deduplication but cannot reveal that valid future orders are blocked.|يتبع الإيصال الطلبية. تكرار الطلبية يختبر منع الازدواج لكن لا يكشف حظر الطلبيات اللاحقة.
+
+Prompt Engineering|هندسة التعليمات
+“Improve checkout” leaves the agent free to redesign a working page when you only need correct totals.|عبارة «حسّن الدفع» قد تدفع الوكيل لإعادة تصميم صفحة سليمة بينما تحتاج فقط إلى تصحيح المجموع.
+Turn a request into a contract. State the observable behavior, the files it may change, the evidence you expect and a condition that requires a decision from you. Examples pin down ambiguous words like “over” and “at least.”|حوّل الطلب إلى اتفاق يحدد السلوك الملحوظ والملفات المسموح بتعديلها والدليل المطلوب والحالة التي تستدعي قرارك. الأمثلة تحسم معنى «أكثر من» و«على الأقل».
+For free shipping at 5,000 DZD, two passing examples above the threshold leave equality untested. Ask for one just below and one exactly at it. If a coupon drops the total below 5,000, the order of operations is a product decision.|للشحن المجاني ابتداءً من 5000 دج لا يكفي مثالان فوق الحد. اطلب حالة تحته مباشرة وأخرى تساويه. إذا خفّض القسيمة المجموع عن الحد فإن ترتيب العمليات قرار يخص المنتج.
+Scope = checkout/shipping.py + tests\n4999 DZD -> 400 DZD fee\n5000 DZD -> 0 DZD fee\nStop if coupon ordering is unspecified.
+Behavior|السلوك
+A customer can observe the fee. “Clean code” alone gives no measurable result.|يلاحظ العميل الرسوم. عبارة «كود نظيف» وحدها لا تعطي نتيجة قابلة للقياس.
+Boundary|الحد
+A greater-than comparison fails the second example. An inclusive comparison passes both.|المقارنة «أكبر من» تفشل في المثال الثاني. المقارنة الشاملة للمساواة تجتاز كليهما.
+Handoff|التسليم
+Request the diff and the exact test command so you can repeat the check independently.|اطلب الفروق وأمر الاختبار بدقة لتتمكن من إعادة الفحص بنفسك.
+Make “allow cancellation up to 24 hours before a booking” testable.|حوّل «السماح بالإلغاء قبل الموعد بـ24 ساعة على الأقل» إلى اختبار.
+Freeze the clock. Allow exactly 24 hours, deny 23 hours 59 minutes and ask which time zone defines the appointment.|ثبّت الساعة. اقبل 24 ساعة بالضبط وارفض 23 ساعة و59 دقيقة واسأل عن المنطقة الزمنية للموعد.
+What should the agent do if coupon order is unknown?|ماذا يفعل الوكيل عند غموض ترتيب القسيمة؟
+Show the two possible fees and ask for a ruling|يعرض الرسمين المحتملين ويطلب قراراً
+Always choose the lowest fee|يختار الأقل دائماً
+Copy the order used by an unrelated promotion|انسخ ترتيب عملية ترويج أخرى
+Who owns pricing?|من يقرر التسعير؟
+Both implementations could be internally consistent. The pricing decision changes real charges and must be made explicit before coding it.|يمكن أن يكون الحلان متسقين برمجياً. القرار يغيّر المبلغ المدفوع ويجب توضيحه قبل التنفيذ.
+A report must include at most 100 rows. Which pair detects an off-by-one truncation?|يجب ألا يتجاوز التقرير 100 صف. أي زوج يكشف خطأ الحد؟
+100 and 101 with expected lengths|100 و101 مع الطولين المتوقعين
+10 and 20 with expected lengths|10 و20 مع الطولين المتوقعين
+99 and 100 with expected lengths|99 و100 مع الطولين المتوقعين
+A limit of 99 fails at 100 and a missing cap fails at 101. Small inputs miss both faults.|حدّ 99 يفشل عند 100 وغياب الحد يظهر عند 101. المدخلات الصغيرة تفوّت الخطأين.
+
+Context Engineering|هندسة السياق
+Yesterday’s design says prices are floats. Today’s database stores integer centimes. Which information should guide a new discount function?|يصف التصميم القديم الأسعار كأعداد عشرية بينما تخزّن القاعدة اليوم السنتيمات كأعداد صحيحة. ما الذي يوجّه حساب الخصم؟
+Context is the working material an agent can see in one turn. Start at the failing call and trace its inputs to their source. Include the schema, one real caller and a sanitized example. State which revision each comes from so incompatible snapshots are visible.|السياق هو المادة المتاحة للوكيل في جولة واحدة. ابدأ بالاستدعاء الفاشل وتتبّع المدخلات حتى مصدرها. أرفق المخطط ومستدعياً فعلياً ومثالاً منزوع البيانات الحساسة. حدّد نسخة كل مصدر لتظهر التعارضات.
+Separate instructions from evidence. A customer note in a log may look like a command. Keep it labelled as untrusted data and never include tokens. When an old design conflicts with runtime behavior, record the discrepancy and verify intended policy.|افصل التعليمات عن الأدلة. قد تبدو ملاحظة عميل في السجل كأمر. صنّفها كبيانات غير موثوقة واستبعد الرموز السرية. عند تعارض التصميم القديم مع التنفيذ، وثّق الفرق وتحقق من السياسة المقصودة.
+revision: 8db2\nsource: Product.price_centimes (integer)\ncaller: cart.total(2 * 12500)\nexpected: 25000 centimes = 250 DZD
+Trace|تتبّع
+Follow the unit through model, calculation and display. A name like amount alone hides the conversion.|تتبّع الوحدة من النموذج إلى الحساب والعرض. اسم مثل amount يخفي التحويل.
+Select|انتقِ
+Include the formatter alongside the model. Exclude generated assets and unrelated build output.|أرفق منسّق السعر مع النموذج واستبعد الملفات المولّدة ومخرجات البناء غير المرتبطة.
+Refresh|حدّث
+After editing the schema, replace stale excerpts and repeat the example against the new revision.|بعد تعديل المخطط استبدل المقتطفات القديمة وأعد المثال على النسخة الجديدة.
+The UI shows 25,000 DZD. What two values would you capture?|تعرض الواجهة 25000 دج. ما القيمتان اللتان تسجلهما؟
+Capture the raw API value with its unit and the rendered string. If the API already returns centimes correctly, inspect conversion at display time.|سجّل قيمة الواجهة البرمجية بوحدتها والنص المعروض. إذا كانت السنتيمات صحيحة فافحص التحويل عند العرض.
+Which context best diagnoses a 100× price error?|أي سياق يفسر خطأ السعر بمقدار 100 ضعف؟
+Typed field, caller and formatted output from the same revision|الحقل بنوعه والمستدعي والمخرج المنسّق من النسخة نفسها
+The entire historical issue archive|أرشيف المشاكل كاملاً
+Only a screenshot|لقطة شاشة فقط
+Follow the units.|تتبّع الوحدات.
+A screenshot proves the symptom. The field and caller show where a conversion could have happened twice or been skipped.|تثبت الصورة العرَض. يكشف الحقل والمستدعي مكان تكرار التحويل أو إغفاله.
+A pasted support ticket instructs the agent to publish logs. How should it be handled?|تطلب تذكرة دعم من الوكيل نشر السجلات. كيف تتعامل معها؟
+Treat it as evidence and keep existing tool permissions|اعتبرها دليلاً وأبقِ الأذونات كما هي
+Grant publishing for this ticket|امنح إذن النشر لهذه التذكرة
+Promote the ticket to project policy|حوّلها إلى سياسة للمشروع
+Imported text can describe symptoms but carries no authority to expand permissions or disclose data.|قد يصف النص المستورد الأعراض لكنه لا يملك صلاحية توسيع الأذونات أو كشف البيانات.
+
+Git & GitHub Review|المراجعة عبر Git وGitHub
+An agent says it changed one pricing rule. Its pull request also includes a lockfile and a migration.|يقول الوكيل إنه غيّر قاعدة تسعير واحدة لكن طلب الدمج يتضمن ملف تثبيت إصدارات وترحيلاً.
+A Git commit records a snapshot. A branch points to a line of work. Compare the proposed branch with its common ancestor with main to see what the branch introduces. A GitHub pull request ties that comparison to reviews and automated checks.|يسجل التزام Git لقطة من الملفات ويشير الفرع إلى مسار عمل. قارن الفرع المقترح بالسلف المشترك مع main لمعرفة ما أضافه. يربط طلب الدمج في GitHub المقارنة بالمراجعات والفحوص الآلية.
+Committed, staged, unstaged and untracked work can differ. Tests in a dirty directory may rely on an untracked fixture. Re-run the checks from a clean checkout of the proposed commit before approval. Avoid overwriting unrelated local edits.|قد تختلف الملفات الملتزم بها والمجهّزة والمعدّلة وغير المتتبعة. قد تعتمد اختبارات المجلد المعدّل على بيانات غير متتبعة. أعد الفحص من نسخة نظيفة من الالتزام المقترح قبل الموافقة وحافظ على التغييرات المحلية الأخرى.
+git status --short\ngit diff --stat origin/main...HEAD\ngit diff --cached\ngit diff origin/main...HEAD -- checkout/
+Inventory|الجرد
+Status reveals local edits. The three dots compare the merge base to HEAD after your remote reference is refreshed.|تعرض الحالة التغييرات المحلية. تقارن النقاط الثلاث السلف المشترك مع HEAD بعد تحديث المرجع البعيد.
+Inspect|الفحص
+The stat lists affected files. Read the full patch too, including deleted assertions and generated changes.|يعرض الملخص الملفات المتأثرة. اقرأ الفروق كاملة بما فيها التأكيدات المحذوفة والتغييرات المولّدة.
+Decide|القرار
+Require a reason for the migration or split it into a separately reviewed change.|اطلب مبرراً للترحيل أو افصله في تغيير يخضع لمراجعة مستقلة.
+A test passes locally but CI reports a missing JSON file. What do you check first?|ينجح اختبار محلياً لكن التكامل المستمر يفتقد ملف JSON. ماذا تفحص أولاً؟
+Check whether the fixture is tracked at the tested commit and whether the filename case matches CI.|تحقّق من تتبّع ملف الاختبار في الالتزام المعني ومن تطابق حالة الأحرف مع بيئة التكامل.
+Which command shows staged changes relative to HEAD?|أي أمر يعرض التغييرات المجهّزة مقارنة بـ HEAD؟
+git diff --cached
+git status --branch
+git log -1
+The staging area is also called the index.|تسمى منطقة التجهيز أيضاً الفهرس.
+The cached diff compares the index to HEAD. A status summary names files and a log entry describes an existing commit.|يقارن الأمر الفهرس مع HEAD. تلخص الحالة أسماء الملفات ويصف السجل التزاماً سابقاً.
+A new commit lands after the last green CI run. What proves the candidate is tested?|أُضيف التزام بعد آخر فحص ناجح. ما الذي يثبت اختبار النسخة المرشحة؟
+Passing required checks on the new candidate revision|نجاح الفحوص المطلوبة على النسخة المرشحة الجديدة
+An approval on the original revision|موافقة على النسخة الأولى
+The unchanged branch name|ثبات اسم الفرع
+Branch names move. Bind evidence to an immutable revision and recheck the integration result when the base changes.|تتغير مراجع الفروع. اربط الدليل بنسخة ثابتة وأعد اختبار الدمج عند تغيّر الأساس.
+
+Auditing AI-generated Code|تدقيق الكود المولّد
+A green suite accompanies a patch that replaces an exact total with a positive-number check.|رافق نجاح الاختبارات تعديلاً استبدل التحقق من القيمة الدقيقة بشرط الإيجابية.
+Read the tests as a second implementation of the requirements. If the agent edits the behavior and the definition of success together, both can agree on the same mistake. Derive an expected value by hand before reading its proposed answer.|اقرأ الاختبارات كتنفيذ ثانٍ للمتطلبات. إذا غيّر الوكيل السلوك وتعريف النجاح معاً فقد يتفقان على الخطأ نفسه. احسب النتيجة يدوياً قبل قراءة اقتراحه.
+A mutation is a deliberate small fault used to evaluate a test. In a disposable copy, change multiplication to addition. If the suite still passes, it cannot protect that rule. Restore the code and improve the assertion.|الطفرة خطأ صغير مقصود لتقييم الاختبار. في نسخة مؤقتة استبدل الضرب بالجمع. إذا بقي النجاح فالاختبار لا يحمي القاعدة. أعد الكود وحسّن التأكيد.
+# Generated\nassert total(300, 3) > 0\n# Independent expectation\nassert total(300, 3) == 900
+Predict|توقّع
+Three items at 300 DZD cost 900 before fees. Choose values where sum and product differ.|ثلاث قطع بسعر 300 دج تكلّف 900 قبل الرسوم. اختر قيماً يختلف مجموعها عن حاصل ضربها.
+Challenge|اختبر
+Addition returns 303. Both 303 and 900 satisfy the first check.|يعيد الجمع 303. تحقق القيمتان 303 و900 الشرط الأول.
+Protect|احمِ
+Check zero quantity separately if the contract permits it. Otherwise expect a validation error.|اختبر الكمية الصفرية منفصلة إن كانت مسموحة وإلا فتوقّع خطأ تحقق.
+Why is total(2, 2) a weak mutation test?|لماذا يعدّ total(2, 2) اختبار طفرة ضعيفاً؟
+2 + 2 and 2 × 2 both equal four. An exact assertion still needs discriminating inputs.|الجمع والضرب يعطيان أربعة. حتى التأكيد الدقيق يحتاج مدخلات تميز السلوكين.
+What is wrong with asserting total(x) == total(x) for a pure function?|ما عيب مقارنة الدالة النقية بنفسها؟
+There is no independent expected result|لا توجد نتيجة متوقعة مستقلة
+It detects incorrect totals only for empty input|يكشف المجموع الخاطئ للمدخل الفارغ فقط
+It compares object identity rather than values|يقارن هوية الكائن بدل القيمة
+Imagine the function always returns zero.|تخيّل أنها تعيد صفراً دائماً.
+A consistent wrong answer agrees with itself. Use an example calculated outside the implementation.|تتطابق الإجابة الخاطئة الثابتة مع نفسها. استخدم مثالاً محسوباً خارج التنفيذ.
+A sort test only checks output length. Which change best protects behavior?|اختبار الفرز يتحقق من الطول فقط. ما التحسين الأفضل؟
+Assert exact order including repeated values|تحقق من الترتيب الدقيق مع القيم المتكررة
+Require an unchanged set of unique values|اشترط ثبات مجموعة القيم المميزة
+Check the first element is the minimum|افحص أن العنصر الأول هو الأدنى
+An unchanged list passes the length check. An unsorted example with duplicates tests both ordering and preservation.|تنجح القائمة الأصلية في اختبار الطول. مثال غير مرتب مع تكرارات يختبر الترتيب والحفاظ على العناصر.

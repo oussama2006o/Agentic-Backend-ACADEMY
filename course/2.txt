@@ -1,0 +1,124 @@
+Python Values & State|القيم والحالة في بايثون
+Adding one product to a cart silently changes a saved quote.|إضافة منتج إلى السلة تغيّر عرض سعر محفوظاً.
+A variable is a name bound to an object. Assigning a list to another name creates a second way to reach the same list. Mutating it through either name changes what both readers see.|المتغير اسم يشير إلى كائن. إسناد قائمة لاسم آخر ينشئ طريقاً ثانياً للقائمة نفسها. تعديلها عبر أي اسم يغيّر ما يراه الاثنان.
+A shallow copy creates a new outer list. If elements are mutable dictionaries they remain shared. For a price snapshot, extract immutable product IDs, quantities and prices at quote time.|النسخ السطحي ينشئ قائمة خارجية جديدة لكن القواميس داخلها تبقى مشتركة. لحفظ السعر استخرج المعرّفات والكميات والأسعار كقيم ثابتة لحظة إنشاء العرض.
+cart = [{"qty": 1}]\nquote = cart.copy()\ncart[0]["qty"] += 1\nprint(quote[0]["qty"])  # 2
+Bind|اربط
+The dictionary lives inside the list. The name cart refers to the outer container.|القاموس داخل القائمة والاسم cart يشير إلى الحاوية الخارجية.
+Copy|انسخ
+Appending a second product would only change cart. Both first elements still reference one dictionary.|إلحاق منتج ثانٍ يؤثر في السلة وحدها لكن العنصر الأول يشير للقاموس نفسه في القائمتين.
+Mutate|عدّل
+The quantity update changes that shared object. Copy each flat row with row.copy() for independent quantities.|تعديل الكمية يغيّر الكائن المشترك. انسخ كل صف مسطح عبر row.copy() لاستقلال الكميات.
+Build a snapshot of quantities only.|أنشئ نسخة ثابتة للكميات وحدها.
+Use tuple(row["qty"] for row in cart). The integers are immutable and later assignments leave the tuple intact.|استخدم tuple(row["qty"] for row in cart). الأعداد الصحيحة ثابتة فلا يتأثر الصف بالتعيينات اللاحقة.
+After b = a for a list, what does b.append(3) do?|ماذا يحدث عند b.append(3) بعد b = a لقائمة؟
+Both names see the extra element|يظهر العنصر للاسمين
+Only b changes|تتغير b فقط
+b is rebound to a new list containing 3|ترتبط b بقائمة جديدة فيها 3
+Count list objects.|عدّ كائنات القائمة.
+Assignment copies the reference. append mutates the original list in place.|الإسناد ينسخ المرجع والإلحاق يعدّل القائمة نفسها.
+A function uses items=[] as a default and appends on each call. How do you isolate calls?|تستخدم دالة items=[] افتراضياً وتضيف عنصراً كل مرة. كيف تعزل الاستدعاءات؟
+Default to None and allocate a list inside|ابدأ بـ None وأنشئ القائمة داخل الدالة
+Use list() as the default expression|استخدم list() كتعبير افتراضي
+Copy the return value after appending|انسخ القيمة المعادة بعد الإلحاق
+Default arguments are evaluated at definition time. Creating a new list when the argument is omitted avoids sharing prior calls.|تُقيّم القيم الافتراضية عند تعريف الدالة. إنشاء قائمة عند غياب الوسيط يمنع مشاركة بيانات الاستدعاءات السابقة.
+
+Functions & Input Validation|الدوال والتحقق من المدخلات
+An order endpoint accepts true as a quantity of one.|تقبل واجهة الطلبات true ككمية تساوي واحداً.
+A function can enforce a contract at the boundary. Separate parsing from computation. Validate the type and range before multiplying an authoritative unit price by the quantity.|تستطيع الدالة فرض اتفاق عند حدود النظام. افصل التحليل عن الحساب وتحقق من النوع والمجال قبل ضرب السعر الموثوق بالكمية.
+Python bool is a subclass of int. A strict JSON contract may require type(qty) is int. Reject fractions instead of silently truncating them. Store currency in integer minor units and document any rounding rule.|يرث bool من int في بايثون. قد يتطلب عقد JSON الصارم فحص النوع الدقيق. ارفض الكسور بدل حذفها بصمت. خزّن المال كأعداد صحيحة بأصغر وحدة ووثّق التقريب.
+def subtotal(unit, qty):\n    if type(qty) is not int or not 1 <= qty <= 20:\n        raise ValueError("qty")\n    return unit * qty
+Parse|حلّل
+JSON true becomes True, while "2" is a string. Decide which the interface accepts.|يتحول true إلى True بينما "2" نص. حدّد المقبول.
+Validate|تحقّق
+The short circuit prevents comparing a string with an integer when the type check fails.|يتوقف تقييم الشرط بعد فشل النوع فلا يقارن النص بالعدد.
+Calculate|احسب
+For unit 12,500 centimes and qty 2, return 25,000. Format once at display time.|لسعر 12500 سنتيم وقطعتين أعد 25000. نسّق عند العرض فقط.
+List four boundary quantities.|اذكر أربع كميات حدية.
+0 and 21 must raise. 1 and 20 must succeed. Add True as a type case.|ارفض 0 و21 واقبل 1 و20. أضف True لاختبار النوع.
+Why can isinstance(True, int) pass?|لماذا ينجح isinstance(True, int)؟
+bool inherits from int|يرث bool من int
+The JSON decoder converts true into the integer 1|يفك JSON القيمة true إلى العدد الصحيح 1
+The check calls int() on its input|يستدعي الفحص int() على المدخل
+Think about inheritance.|فكّر في الوراثة.
+isinstance accepts subclasses. Exact type checking can enforce the narrower contract here.|يقبل isinstance الأنواع الفرعية. يفرض فحص النوع الدقيق العقد الأضيق هنا.
+A client sends a unit price of 1 for a product priced at 500. Which input should determine the charge?|يرسل العميل سعراً قدره 1 لمنتج سعره 500. أي قيمة تعتمد؟
+Server-side catalog price for the product ID|سعر الكتالوج في الخادم حسب المعرّف
+Lowest submitted value|أقل قيمة مرسلة
+Hidden field in the HTML|حقل مخفي في الصفحة
+Client fields can be changed. Resolve the price from a trusted record and validate quantity before computing.|حقول العميل قابلة للتغيير. استخرج السعر من سجل موثوق وتحقق من الكمية قبل الحساب.
+
+HTTP & REST APIs|بروتوكول HTTP وواجهات REST
+An order is saved but the phone disconnects before receiving confirmation.|حُفظ الطلب وانقطع اتصال الهاتف قبل وصول التأكيد.
+HTTP pairs a request, including a method and resource path, with a response containing a status and often a body. GET should read safely. POST commonly creates a resource and replaying it can create another.|يربط HTTP طلباً فيه طريقة ومسار بردّ فيه حالة وغالباً محتوى. يُفترض أن يكون GET للقراءة الآمنة. ينشئ POST مورداً عادة وقد يؤدي تكراره إلى إنشاء آخر.
+For retryable writes, give one user action a stable key. Atomically associate the key, caller, payload fingerprint and result. If the same caller retries with different data under that key, reject the mismatch.|للكتابة القابلة للتكرار أعطِ الإجراء مفتاحاً ثابتاً. اربطه ذرياً بالمستخدم وبصمة المحتوى والنتيجة. ارفض إعادة المفتاح نفسه من المستخدم بمحتوى مختلف.
+POST /orders\nIdempotency-Key: cart-73-attempt-1\n\n{"product": 8, "qty": 2}\n\n201 Created\nLocation: /orders/92
+Request|الطلب
+Generate the key before the first transmission and reuse it across transport retries.|أنشئ المفتاح قبل أول إرسال وأعد استخدامه عند إعادة المحاولة.
+Commit|الحفظ
+A unique constraint on caller and key prevents concurrent retries from both winning.|قيد تفرد على المستخدم والمفتاح يمنع نجاح محاولتين متزامنتين.
+Replay|الإعادة
+Return the recorded order identity. Use a fresh key for a deliberately new purchase.|أعد هوية الطلب المحفوظ. استخدم مفتاحاً جديداً لعملية شراء جديدة مقصودة.
+What if the key is stored after the order in a separate transaction?|ماذا لو حُفظ المفتاح بمعاملة مستقلة بعد الطلب؟
+A crash between commits leaves an order without a replay record. A retry may duplicate it.|تعطل بين العمليتين يترك طلباً بلا سجل للإعادة فيمكن تكراره.
+What does a client timeout prove?|ماذا تثبت مهلة العميل؟
+No timely response reached that client|لم يصل رد في الوقت المطلوب
+The database rolled back|تراجعت قاعدة البيانات
+The order succeeded|نجح الطلب
+Consider a lost reply.|فكّر في ضياع الرد.
+The request may have failed before arrival or the reply may have been lost after commit. Reconcile using the key.|قد يفشل الوصول أو يضيع الرد بعد الحفظ. طابق النتيجة بالمفتاح.
+An app generates a new key on every network retry. What breaks?|ينشئ التطبيق مفتاحاً جديداً عند كل إعادة إرسال. أين الخلل؟
+The server sees unrelated operations|يرى الخادم عمليات مستقلة
+The order ID now serves as the retry key automatically|يصبح معرّف الطلب مفتاح الإعادة تلقائياً
+Only the response cache changes, writes are still unique|يتغيّر تخزين الرد فقط وتظل الكتابات فريدة
+The server needs one identity across attempts. A changing key defeats deduplication even with a correct unique index.|يحتاج الخادم هوية واحدة عبر المحاولات. تغيير المفتاح يلغي منع الازدواج حتى مع فهرس فريد صحيح.
+
+Testing Behavior|اختبار السلوك
+Every unit test passes but checkout fails when inventory is empty.|تنجح اختبارات الوحدة لكن يفشل الدفع عند نفاد المخزون.
+Unit tests isolate a rule. Integration tests exercise boundaries such as the ORM and database. A browser test checks the assembled journey. Choose the smallest test that can observe each failure and keep a few realistic end-to-end paths.|تعزل اختبارات الوحدة قاعدة واحدة. تفحص اختبارات التكامل الحدود مثل الربط بقاعدة البيانات. يختبر المتصفح رحلة كاملة. اختر أصغر اختبار يرى الخطأ واحتفظ بمسارات كاملة واقعية.
+Arrange an empty stock row, act once and assert the response plus the absence of writes. Mocking the database here removes the behavior you need to observe. Use a disposable test database.|جهّز مخزوناً صفرياً ونفّذ مرة وتحقق من الرد ومن عدم الكتابة. محاكاة القاعدة هنا تزيل السلوك المطلوب. استخدم قاعدة مؤقتة للاختبار.
+def test_empty_stock(client, empty_product):\n    before = Order.objects.count()\n    res = client.post("/buy/", {"id": empty_product.pk})\n    assert res.status_code == 409\n    assert Order.objects.count() == before
+Arrange|جهّز
+Use a signed-in client and valid input so a login failure cannot mask a stock bug.|استخدم عميلاً مسجّل الدخول وبيانات سليمة كي لا يخفي فشل الدخول عيب المخزون.
+Act|نفّذ
+Submit through the public route to include validation and persistence.|أرسل عبر المسار العام لتشمل التحقق والتخزين.
+Assert|تحقّق
+An error page alone cannot prove the system avoided creating a pending order.|صفحة الخطأ وحدها لا تثبت عدم إنشاء طلب معلّق.
+Add the closest successful case.|أضف أقرب حالة نجاح.
+With one unit left, buy one. Expect a created order and remaining stock of zero.|اشترِ آخر وحدة. توقّع إنشاء الطلب وبقاء صفر في المخزون.
+Which test directly exercises a database constraint?|أي اختبار يفحص قيد القاعدة مباشرة؟
+An integration test inserting conflicting rows|اختبار تكامل يُدخل سجلات متعارضة
+A mock returning False|محاكاة تعيد False
+A unit test of the serializer’s validation method|اختبار وحدة لدالة تحقق المحوّل
+Where does the rule execute?|أين تُنفذ القاعدة؟
+Only a real database enforcing the schema demonstrates that conflicting inserts are rejected.|قاعدة فعلية تطبّق المخطط هي التي تثبت رفض الإدخالات المتعارضة.
+A test expects any 4xx for invalid quantity and passes with 401. What should change?|يقبل اختبار كمية خاطئة أي 4xx ونجح برمز 401. ماذا تغيّر؟
+Authenticate and assert the specific quantity error|سجّل الدخول وتحقّق من خطأ الكمية المحدد
+Assert that no order was saved and keep 401|تحقق من عدم حفظ الطلب وأبقِ 401
+Assert that the error body is valid JSON|تحقق من أن محتوى الخطأ بصيغة JSON
+Authentication stopped the request before validation. Assert the intended failure reason to avoid false confidence.|أوقف التحقق من الهوية الطلب قبل فحص الكمية. اختبر سبب الفشل المقصود لتفادي الثقة الزائفة.
+
+Debugging with Evidence|تصحيح الأخطاء بالأدلة
+A receipt sometimes shows yesterday’s date just after midnight in Algiers.|يعرض الإيصال تاريخ الأمس أحياناً بعد منتصف الليل في الجزائر.
+Reproduce, reduce, hypothesize and test one variable. Record the same event at each boundary with a shared request ID. Keep personal details out of logs. The first point where the value diverges narrows the search.|أعد إنتاج المشكلة وصغّرها وافترض سبباً واختبر متغيراً واحداً. سجّل الحدث نفسه عند كل حد بمعرّف مشترك دون بيانات شخصية. أول اختلاف يضيّق البحث.
+A UTC instant can belong to a different local day. Convert to the intended zone before extracting the date. A fixed test time lets you prove the fix without waiting until midnight.|قد تقع اللحظة العالمية في يوم محلي مختلف. حوّل للمنطقة المقصودة قبل استخراج التاريخ. وقت اختبار ثابت يثبت الإصلاح دون انتظار منتصف الليل.
+from datetime import datetime\nfrom zoneinfo import ZoneInfo\nt = datetime.fromisoformat("2026-03-01T23:30:00+00:00")\nprint(t.astimezone(ZoneInfo("Africa/Algiers")).date())
+Reproduce|أعِد
+Freeze at 23:30 UTC on March 1. In Algiers the local clock reads 00:30 on March 2.|ثبّت الساعة عند 23:30 عالمياً في 1 مارس. محلياً هي 00:30 في 2 مارس.
+Isolate|اعزل
+Compare t.date() with the converted date. Extracting the date first loses the time needed for conversion.|قارن التاريخ الخام بالمحوّل. استخراج التاريخ أولاً يفقد الوقت اللازم للتحويل.
+Regress|ثبّت
+Test noon and both sides of local midnight to catch a blanket one-day adjustment.|اختبر الظهر وجانبي منتصف الليل لكشف إضافة يوم دائماً.
+Why avoid replacing all dates with tomorrow?|لماذا لا نستبدل كل التواريخ بالغد؟
+At noon both clocks have the same calendar day. A global shift repairs one case and breaks the common path.|عند الظهر يتطابق اليوم في الساعتين. الإزاحة العامة تصلح حالة وتفسد البقية.
+What makes a time-dependent bug repeatable?|ما الذي يجعل خطأ الوقت قابلاً للتكرار؟
+Inject a fixed instant and explicit zone|مرّر لحظة ثابتة ومنطقة محددة
+Retry until green|كرّر حتى ينجح
+Use the developer’s current clock|استخدم ساعة المطور الحالية
+Control what varies.|تحكّم في المتغير.
+A fixed clock and zone hold the inputs constant so a changed result can be attributed to code.|تثبيت الوقت والمنطقة يجعل تغيّر النتيجة مرتبطاً بالكود.
+A total is correct in storage and the API but wrong on screen for one request. Where do you inspect next?|المجموع صحيح في القاعدة والواجهة البرمجية وخاطئ على الشاشة للطلب نفسه. أين تبدأ؟
+Client parsing and formatting|التحليل والتنسيق عند العميل
+Recalculate the order at the database layer|أعد حساب الطلب في القاعدة
+Change the API rounding rule first|غيّر تقريب الواجهة أولاً
+The last known correct boundary is the API response. Trace its transformation to the screen before changing storage.|آخر حد سليم هو رد الواجهة البرمجية. تتبّع تحويله للشاشة قبل تعديل التخزين.

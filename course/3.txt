@@ -1,0 +1,124 @@
+Relational Database Design|تصميم قواعد البيانات العلائقية
+Renaming a customer forces edits to 80 appointment rows. Should their name be stored there?|تغيير اسم زبون يتطلب تعديل 80 موعداً. هل مكان الاسم هناك؟
+A table represents one kind of fact. Give customers a primary key and reference it from appointments with a foreign key. Changing the current name then touches a single row. Keep historical facts such as the agreed price on the booking itself.|يمثل الجدول نوعاً من الحقائق. أعط العملاء مفتاحاً أساسياً وأشِر إليه بمفتاح أجنبي في المواعيد. يتغيّر الاسم الحالي في صف واحد. احتفظ بالحقائق التاريخية كالسعر المتفق عليه في الحجز.
+For fixed, aligned slots with one active booking per chair, enforce uniqueness across chair and start. Require both values. Different start times can still overlap if duration varies, so this model needs a stronger rule for variable services.|للفترات الثابتة المتوافقة افرض التفرد على الكرسي والبداية معاً واجعلهما إلزاميين. قد تتداخل بدايات مختلفة عند اختلاف المدة فتحتاج قاعدة أقوى.
+CREATE TABLE booking (\n id INTEGER PRIMARY KEY,\n client_id INTEGER NOT NULL REFERENCES client(id),\n chair INTEGER NOT NULL, starts TEXT NOT NULL,\n UNIQUE(chair, starts)\n);
+Client|الزبون
+One customer can have many bookings. The ID is stable when a name changes.|للزبون عدة حجوزات. يبقى المعرّف ثابتاً عند تعديل الاسم.
+Booking|الحجز
+A foreign key requires an existing customer when constraints are enabled. Choose a deletion policy explicitly.|يشترط المفتاح الأجنبي وجود الزبون عند تفعيل القيود. اختر سياسة الحذف صراحة.
+Slot|الفترة
+Canonicalize times before comparison. Two text formats for one instant could bypass text equality.|وحّد صيغة الوقت قبل المقارنة. صيغتان للحظة واحدة قد تتجاوزان المساواة النصية.
+A cancelled row must remain for audit. How can you free its slot?|يجب حفظ الحجز الملغى للتدقيق. كيف تحرر الفترة؟
+Use a partial unique index restricted to active rows in a database that supports it, or separate active allocations from history.|استخدم فهرساً فريداً جزئياً للحجوزات النشطة في قاعدة تدعمه أو افصل التخصيصات النشطة عن السجل.
+Which fact belongs on an invoice line?|أي حقيقة تخص سطر الفاتورة؟
+The price actually charged|السعر المدفوع فعلاً
+The product’s current stock|المخزون الحالي للمنتج
+The product’s current promotional price|السعر الترويجي الحالي للمنتج
+Reprint the invoice next year.|تصوّر إعادة طباعة الفاتورة العام المقبل.
+An invoice must retain the amount agreed at purchase even if the catalog changes.|تحفظ الفاتورة المبلغ المتفق عليه عند الشراء رغم تغيّر الكتالوج.
+Bookings last 90 minutes and may begin every 30 minutes. What can UNIQUE(chair, starts) miss?|تدوم الخدمة 90 دقيقة ويمكن البدء كل 30 دقيقة. ماذا يفوّت قيد التفرد؟
+10:00 and 10:30 on one chair|10:00 و10:30 للكرسي نفسه
+Two identical starts on one chair|بدايتان متطابقتان للكرسي نفسه
+Two different chairs with the same start time|كرسيان مختلفان بالبداية نفسها
+Different start times are distinct keys. Enforce non-overlapping intervals or reserve every occupied sub-slot atomically.|البدايات المختلفة مفاتيح مختلفة. امنع تداخل الفترات أو احجز كل الأجزاء المشغولة ذرياً.
+
+SQL Joins & Aggregation|الربط والتجميع في SQL
+Your revenue report drops every shop with no paid orders.|تقرير الإيرادات يخفي كل متجر بلا طلبات مدفوعة.
+An inner join keeps matches only. A left join preserves every left row and supplies NULL for missing right values. Apply conditions on the optional table inside ON to preserve unmatched shops.|يحفظ الربط الداخلي التطابقات فقط. يحتفظ الربط الأيسر بكل صف يساري ويضع NULL عند غياب المقابل. ضع شروط الجدول الاختياري في ON لحفظ المتاجر غير المتطابقة.
+GROUP BY determines the output grain. Count a non-null order key because COUNT(*) also counts the preserved row. SUM over no non-null values yields NULL, so choose zero explicitly when that matches the business meaning.|يحدد GROUP BY مستوى التجميع. عدّ مفتاح الطلب لأن COUNT(*) يحسب الصف المحفوظ أيضاً. جمع قيم كلها فارغة يعيد NULL فاختر صفراً إذا كان المعنى مناسباً.
+SELECT s.id, COUNT(o.id), COALESCE(SUM(o.total), 0)\nFROM shops s LEFT JOIN orders o\n ON o.shop_id = s.id AND o.paid = 1\nGROUP BY s.id ORDER BY s.id;
+Join|اربط
+Shop 7 has two paid orders worth 300 and 400. It produces two matched rows.|للمتجر 7 طلبان مدفوعان بقيمة 300 و400. ينتج صفان.
+Preserve|احتفظ
+Shop 8 has only unpaid orders. ON finds no match, so it gets one row with NULL order fields.|المتجر 8 له طلبات غير مدفوعة فقط. لا يجد ON تطابقاً فيحصل على صف بحقول طلب فارغة.
+Group|جمّع
+The output is (7,2,700) and (8,0,0). Moving paid into WHERE would remove shop 8.|الناتج (7,2,700) و(8,0,0). نقل شرط الدفع إلى WHERE يحذف المتجر 8.
+What if each order also joins to three items?|ماذا لو ارتبط كل طلب بثلاثة عناصر؟
+Order totals repeat three times. Aggregate items per order before joining or calculate at line level.|يتكرر مجموع الطلب ثلاث مرات. جمّع العناصر لكل طلب قبل الربط أو احسب على مستوى السطر.
+How do you count matching orders only?|كيف تعد الطلبات المتطابقة فقط؟
+COUNT(o.id)
+COUNT(*)
+COUNT(s.id)
+Which column is NULL on a miss?|أي عمود يصبح فارغاً عند عدم التطابق؟
+The optional order key is NULL for a missing order and COUNT(column) ignores NULL.|مفتاح الطلب الاختياري فارغ عند غياب الطلب وCOUNT للعمود يتجاهل الفراغ.
+Two different orders each cost 500 and have multiple items. Why is SUM(DISTINCT total) unsafe?|طلبان مختلفان بقيمة 500 لكل منهما وعدة عناصر. لماذا جمع الإجماليات المميزة خاطئ؟
+It collapses equal amounts from different orders|يدمج مبالغ متساوية لطلبات مختلفة
+It deduplicates only rows from the same order|يمنع التكرار داخل الطلب نفسه فقط
+It keeps only the largest order per shop|يحتفظ بأكبر طلب في المتجر فقط
+Distinct applies to the numeric value. Group by order identity first to keep both purchases.|التمييز يخص القيمة الرقمية. جمّع بمعرّف الطلب أولاً للاحتفاظ بالعمليتين.
+
+Indexes & Query Plans|الفهارس وخطط الاستعلام
+Opening tomorrow’s schedule scans a million past bookings.|يؤدي فتح جدول الغد لفحص مليون حجز سابق.
+A B-tree index orders keys so the database can seek to a range. For one shop and a time window, place the equality key before the range key. This groups each shop’s times together.|يرتب فهرس B-tree المفاتيح للوصول إلى مجال. لمتجر واحد ونافذة زمنية ضع مفتاح المساواة قبل مفتاح المجال فتتجاور أوقات كل متجر.
+Indexes consume space and add work on writes. Inspect the plan with realistic data and measure latency before and after. A scan can still be efficient for a tiny table or a query returning most rows.|تستهلك الفهارس مساحة وتزيد عمل الكتابة. افحص الخطة ببيانات واقعية وقس الزمن قبل وبعد. قد يكون المسح فعالاً لجدول صغير أو استعلام يعيد معظم الصفوف.
+CREATE INDEX schedule ON booking(shop_id, starts);\nEXPLAIN QUERY PLAN SELECT id FROM booking\nWHERE shop_id = 4 AND starts >= '2026-04-01'\n AND starts < '2026-04-02' ORDER BY starts;
+Seek|ابحث
+Find the first entry for shop 4 at or after midnight with sortable timestamp text.|ابحث عن أول سجل للمتجر 4 من منتصف الليل بصيغة وقت قابلة للترتيب.
+Scan|امسح
+Follow adjacent entries up to the exclusive end. The next day belongs to the next window.|اتبع السجلات حتى النهاية غير المشمولة. اليوم التالي يتبع نافذته.
+Measure|قِس
+In SQLite look for SEARCH using the index and check whether a temporary sort remains.|في SQLite ابحث عن SEARCH باستخدام الفهرس وتحقق من بقاء ترتيب مؤقت.
+Would the same index naturally order all shops by time?|هل يرتب الفهرس نفسه كل المتاجر حسب الوقت؟
+No. It orders by shop first. Evaluate a time-leading index for a frequent global timeline.|لا. يرتب بالمتجر أولاً. قيّم فهرساً يبدأ بالوقت لجدول عالمي متكرر.
+Why use a strict upper bound for adjacent days?|لماذا نستبعد الحد الأعلى ليومين متتاليين؟
+Midnight belongs to exactly one window|ينتمي منتصف الليل لنافذة واحدة
+It guarantees the planner will choose this index|يضمن اختيار المخطط لهذا الفهرس
+It removes the need for a time zone|يلغي الحاجة للمنطقة الزمنية
+Try an event at the exact boundary.|جرّب حدثاً عند الحد بالضبط.
+Inclusive ends and starts double-count midnight. Half-open ranges avoid overlap without guessing timestamp precision.|شمول الطرفين يكرر منتصف الليل. المجالات نصف المفتوحة تتجنب التداخل دون تخمين الدقة.
+An index speeds reads by 2 ms but doubles bulk import time. What guides the decision?|يسرع فهرس القراءة بمقدار 2 ميلي ثانية ويضاعف زمن الاستيراد. بماذا تقرر؟
+Measured workload mix and latency targets|توزيع العمليات المقاس وأهداف الزمن
+The size of the index alone|حجم الفهرس وحده
+Whether a single warm read is faster|ما إذا كانت قراءة واحدة بعد التخزين أسرع
+Evaluate the cost on both paths at representative frequency and volume. An occasional read may not justify slower writes.|قيّم الكلفة للمسارين بتكرار وحجم واقعيين. قد لا تبرر قراءة نادرة بطء الكتابة.
+
+Transactions & Concurrency|المعاملات والتزامن
+Two customers both read stock = 1 and each receives a confirmation.|قرأ زبونان مخزوناً يساوي 1 وحصل كلاهما على تأكيد.
+A transaction groups changes so they commit or roll back together. At common isolation levels two reads can still see the same original balance. Move the condition into the write and use its affected-row count.|تجمع المعاملة تغييرات تُحفظ أو تُلغى معاً. في مستويات عزل شائعة قد تقرأ عمليتان الرصيد الأول نفسه. انقل الشرط إلى الكتابة وافحص عدد الصفوف المتأثرة.
+In PostgreSQL at READ COMMITTED, a competing update waits on the row and rechecks the predicate against the updated version. Create the order only when one row changed. Keep external calls outside the lock.|في PostgreSQL بعزل READ COMMITTED ينتظر التحديث المنافس الصف ويعيد فحص الشرط على نسخته الجديدة. أنشئ الطلب عند تغيير صف واحد فقط وأبعد الاستدعاءات الخارجية عن القفل.
+BEGIN;\nUPDATE product SET stock = stock - 1\nWHERE id = 7 AND stock >= 1 RETURNING id;\n-- Insert order only if a row returned, else ROLLBACK\nCOMMIT;
+A writes|تكتب أ
+The first transaction reserves the unit and holds a row lock until it ends.|تحجز المعاملة الأولى الوحدة وتمسك قفل الصف حتى تنتهي.
+B waits|تنتظر ب
+A competing update waits. If A rolls back the unit remains available.|ينتظر التحديث المنافس. إذا تراجعت أ تبقى الوحدة متاحة.
+B checks|تفحص ب
+If A commits, stock is zero and B gets no row. Return an availability conflict.|إذا حفظت أ يصبح المخزون صفراً ولا تستلم ب صفاً. أعد تعارض التوفر.
+Order insertion fails after stock changes. What restores stock?|فشل إنشاء الطلب بعد تعديل المخزون. ماذا يعيده؟
+Roll back that same transaction. A separate committed stock write would need compensation.|تراجع عن المعاملة نفسها. كتابة المخزون المنفصلة المحفوظة تحتاج إجراءً تعويضياً.
+Why check the returned row?|لماذا نفحص الصف المعاد؟
+A valid UPDATE can change zero rows|قد يغيّر تحديث صالح صفر صفوف
+The return value commits the transaction|القيمة المعادة تحفظ المعاملة
+The predicate is skipped after lock contention|يجري تجاهل الشرط بعد انتظار القفل
+Statement success differs from business success.|فرّق بين نجاح الأمر ونجاح الحجز.
+Zero rows means the predicate matched nothing, so a confirmation would promise an unreserved unit.|صفر صفوف يعني غياب التطابق فيكون التأكيد وعداً بوحدة لم تُحجز.
+A bulk order needs four units. Which predicate and update protect stock for positive quantities?|يحتاج طلب أربع وحدات. ما الشرط والتحديث الصحيحان للكميات الموجبة؟
+stock >= 4 then subtract 4 in one UPDATE|اشترط مخزوناً لا يقل عن 4 واطرح 4 بتحديث واحد
+stock > 0 then subtract 4|اشترط أكبر من صفر واطرح 4
+Read once and write the old value later|اقرأ ثم اكتب القيمة القديمة لاحقاً
+One available unit is insufficient. Test the entire requested quantity where the decrement happens.|وحدة واحدة لا تكفي. اختبر الكمية المطلوبة كاملة عند الخصم.
+
+Safe Schema Migrations|ترحيل المخطط بأمان
+Old and new app versions overlap during deployment. Renaming an active column breaks old workers.|تتعايش نسختان أثناء النشر. تغيير اسم عمود مستخدم يعطل العمليات القديمة.
+Use expand, migrate, contract. Add the new field while keeping the old one. Update all writers to maintain both, then fill existing rows in bounded batches. Avoid overwriting newer values during backfill.|وسّع ثم انقل ثم قلّص. أضف الحقل الجديد مع إبقاء القديم. حدّث كل الكتّاب لدعم الحقلين واملأ الصفوف القديمة بدفعات محدودة. تجنّب استبدال القيم الأحدث.
+Verify counts and discrepancies before switching reads. Continue supporting the old schema during the rollback window. Only remove it after old jobs and releases are retired.|تحقق من الأعداد والفروق قبل نقل القراءة. ادعم المخطط القديم خلال فترة التراجع. احذفه بعد انتهاء المهام والإصدارات القديمة فقط.
+ALTER TABLE item ADD COLUMN centimes BIGINT;\nUPDATE item SET centimes = dinars * 100\nWHERE id BETWEEN 1 AND 500 AND centimes IS NULL;
+Expand|وسّع
+A nullable field lets the old release continue serving requests during rollout.|حقل يقبل الفراغ يسمح للإصدار القديم بخدمة الطلبات أثناء النشر.
+Backfill|املأ
+Assuming whole dinars, 450 becomes 45,000. Repeating a completed batch skips populated rows.|بافتراض دنانير صحيحة يصبح 450 مقدار 45000. تكرار الدفعة يتجاوز الصفوف المملوءة.
+Contract|قلّص
+Check for missing and inconsistent values. Retire old reads and writes before dropping the column.|افحص القيم الناقصة والمتعارضة وأوقف القراءة والكتابة القديمة قبل حذف العمود.
+What if an old worker changes only dinars after the backfill?|ماذا لو غيّرت عملية قديمة الدنانير فقط بعد الملء؟
+Centimes goes stale. Drain the worker, reconcile mismatches and verify all writers before cutover.|تصبح السنتيمات قديمة. أوقف العملية بعد إتمام عملها وطابق الفروق وتحقق من كل الكتّاب قبل الانتقال.
+Why include IS NULL?|لماذا ندرج IS NULL؟
+A rerun skips already populated values|تتجاوز الإعادة القيم المملوءة
+It validates every converted amount|يتحقق من كل مبلغ محوّل
+It forces an index-only scan|يفرض مسح الفهرس فقط
+Imagine a restart.|تخيّل إعادة التشغيل.
+The predicate makes a completed batch safe to repeat under the stated writer contract. It cannot detect mismatched non-null values.|يجعل الشرط تكرار الدفعة آمناً وفق اتفاق الكتابة لكنه لا يكشف القيم المملوءة الخاطئة.
+A rollback release still reads the old column. When can you remove it?|إصدار التراجع يقرأ العمود القديم. متى تحذفه؟
+After replacing that rollback target and retiring all dependencies|بعد استبدال إصدار التراجع وإنهاء كل الاعتماديات
+Immediately after switching all new reads|فور نقل كل القراءات الجديدة
+When the backfill reaches 100%|عندما يكتمل الملء
+Compatibility includes fallback versions and background jobs. Dropping early can turn a recoverable release failure into an outage.|يشمل التوافق نسخ الاسترجاع والمهام الخلفية. الحذف المبكر قد يحوّل فشل نشر قابل للإصلاح إلى انقطاع.

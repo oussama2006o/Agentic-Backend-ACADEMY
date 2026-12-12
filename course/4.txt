@@ -1,0 +1,124 @@
+Django Request Lifecycle|دورة الطلب في Django
+A product URL returns 404 even though the item exists.|يرجع رابط منتج 404 رغم وجوده.
+Django resolves a path to a view. A converter parses path segments before the view runs. Middleware can intervene, and the view returns an HTTP response, often by querying a model and rendering a template.|يطابق Django المسار مع دالة عرض. يحلّل المحوّل أجزاء المسار قبل التنفيذ. قد تتدخل البرمجيات الوسيطة ثم تعيد الدالة رد HTTP غالباً بعد استعلام وقالب.
+A route miss and a missing object can both yield 404. Test resolution independently from data. Use named routes and reverse to avoid duplicating paths across templates and tests.|فشل مطابقة الرابط وغياب الكائن كلاهما قد يعيد 404. اختبر المطابقة مستقلة عن البيانات. استخدم مسارات مسماة وreverse لتجنب تكرار الروابط.
+path("items/<int:pk>/", detail, name="item")\n\ndef detail(request, pk):\n    item = get_object_or_404(Item, pk=pk, public=True)\n    return render(request, "item.html", {"item": item})
+Route|المسار
+/items/abc/ fails the integer converter. No item query runs.|يفشل abc في محوّل العدد الصحيح فلا يجري استعلام المنتج.
+View|العرض
+/items/4/ resolves. An unpublished item still fails the public filter.|تتم مطابقة الرقم 4 لكن المنتج غير المنشور يفشل في شرط النشر.
+Response|الرد
+A public match supplies the template context. Test both status and the rendered item identity.|يملأ المنتج المنشور سياق القالب. اختبر الحالة وهوية المنتج المعروض.
+What if item 4 is private but still appears?|ماذا لو ظهر المنتج الخاص 4؟
+Check the queryset used by the resolved view and any cached public response before changing the route.|افحص استعلام الدالة المطابقة وأي رد عام مخزّن قبل تعديل المسار.
+Which input reaches the shown view?|أي مدخل يصل للدالة المعروضة؟
+/items/42/
+/items/abc/
+/items/4.2/
+Read the converter.|اقرأ المحوّل.
+Only decimal digits match this converter. Object existence is checked later.|تطابق الأرقام الصحيحة المحوّل ثم يتم فحص وجود الكائن.
+A route change breaks links hardcoded in templates. What reduces future drift?|تغيير المسار يكسر الروابط الثابتة في القوالب. ما الحل؟
+Generate links from a named URL pattern|ولّد الروابط من نمط مسمى
+Use a permanent redirect for every future rename|استخدم تحويلاً دائماً لكل تغيير اسم مستقبلي
+Duplicate the new path in a template constant|كرّر المسار الجديد في ثابت بالقالب
+A named route centralizes the path so callers can resolve it with arguments even after the path changes.|يوحّد المسار المسمى مكان تعريف الرابط فتستخرجه القوالب بالوسائط بعد تغييره.
+
+Authorization & Web Security|الصلاحيات وأمان الويب
+A signed-in customer should only see their own orders.|يجب أن يرى العميل المسجّل طلباته فقط.
+Authentication identifies the caller. Authorization decides whether this caller may perform this action on this object. Scope the server query to the current user and test the denial path on every interface that returns the data.|المصادقة تحدد هوية المتصل والتفويض يقرر قدرته على تنفيذ فعل على كائن. قيّد استعلام الخادم بالمستخدم الحالي واختبر الرفض في كل واجهة تعيد البيانات.
+For cookie-based browser writes, keep Django’s CSRF protections and use an appropriate write method. A CSRF token addresses cross-site requests. Object ownership still needs its own check. Keep template escaping enabled for ordinary text.|مع الكتابة عبر ملفات الارتباط أبقِ حماية CSRF واستخدم طريقة كتابة مناسبة. يعالج الرمز الطلبات العابرة للمواقع. تحتاج الملكية فحصاً مستقلاً. أبقِ الهروب التلقائي للنصوص في القوالب.
+@login_required\ndef receipt(request, pk):\n    order = get_object_or_404(Order, pk=pk, owner=request.user)\n    return render(request, "receipt.html", {"order": order})
+Identify|الهوية
+Use the authenticated session. A user ID in a form is untrusted.|استخدم الجلسة الموثقة. معرّف المستخدم في النموذج غير موثوق.
+Scope|النطاق
+Filtering by owner and key yields no object for another customer’s receipt.|التصفية بالمالك والمفتاح لا تعيد إيصال عميل آخر.
+Test|الاختبار
+Check owner success, another account’s 404 and the anonymous login redirect using fixture accounts.|اختبر نجاح المالك و404 لحساب آخر وتحويل الزائر للدخول بحسابات اختبار.
+Does hiding the receipt link enforce ownership?|هل إخفاء الرابط يفرض الملكية؟
+No. The server must independently enforce the same object rule whenever the resource is requested.|لا. يجب أن يفرض الخادم قاعدة الملكية عند كل طلب للمورد.
+What proves object authorization works here?|ما الذي يثبت تطبيق صلاحية الكائن هنا؟
+Owner gets the receipt and a second account gets 404|المالك يحصل على الإيصال وحساب آخر يحصل على 404
+Both users can sign in|كلاهما يمكنه الدخول
+A valid CSRF token exists|يوجد رمز CSRF صالح
+Vary identity while holding the resource fixed.|غيّر الهوية وثبّت المورد.
+The paired test distinguishes an ownership rule from an endpoint that always fails or accepts any authenticated user.|يميّز الاختبار المزدوج شرط الملكية عن مسار يفشل دائماً أو يقبل كل مسجّل.
+An export view accepts any logged-in user but is meant for managers. Which control is missing?|تصدير مخصص للمديرين يقبل كل مستخدم مسجّل. ما الناقص؟
+Server-side permission check for the export action|فحص إذن التصدير على الخادم
+An extra login prompt for all users|طلب دخول إضافي لكل المستخدمين
+A manager-only link in the menu|رابط للمدير فقط في القائمة
+Identity alone grants no management authority. Check the action permission and the scope of records exported.|الهوية وحدها لا تمنح سلطة الإدارة. افحص إذن الفعل ونطاق السجلات المصدّرة.
+
+Django ORM Performance|أداء الاستعلامات في Django
+The orders page makes 51 queries to show 50 customer names.|تنفّذ صفحة الطلبات 51 استعلاماً لعرض 50 اسماً.
+QuerySets are lazy. Iterating orders triggers a query and accessing each uncached foreign key can issue another. This is the N+1 pattern. Count queries while rendering because a template can trigger the extra reads.|مجموعات الاستعلام كسولة. تكرار الطلبات يشغّل استعلاماً وقراءة كل مفتاح أجنبي غير مخزّن قد تشغّل آخر. هذا نمط N+1. عدّ الاستعلامات أثناء العرض لأن القالب قد يطلق القراءات.
+Use select_related for single-valued relations via a join. Use prefetch_related for collections fetched in separate batches and associated in memory. Limit the page size to bound memory.|استخدم select_related للعلاقات الأحادية بالربط وprefetch_related للمجموعات التي تُجلب بدفعات وتُربط في الذاكرة. حدّد حجم الصفحة لضبط الذاكرة.
+orders = (Order.objects.order_by("-id")\n          .select_related("customer")\n          .prefetch_related("lines")[:50])\nfor o in orders:\n    print(o.customer.name, len(o.lines.all()))
+Baseline|الأساس
+One order query plus one customer lookup per order grows with the page size.|استعلام للطلبات وآخر لكل زبون يتزايدان مع حجم الصفحة.
+Join|الربط
+The customer columns arrive in the order result, avoiding per-order reads.|تصل أعمدة الزبون مع الطلب فتُلغى القراءات المنفردة.
+Batch|الدفعة
+A second query fetches lines for the page. Filtering the relation again can issue a new query.|يجلب استعلام ثانٍ البنود للصفحة. التصفية مجدداً قد تطلق استعلاماً جديداً.
+Design a regression check for the query count.|صمّم فحصاً يمنع تراجع عدد الاستعلامات.
+Measure the isolated loop on nonempty pages of 2 and 50 orders with assertNumQueries(2). Keep setup outside the assertion.|قس الحلقة وحدها لصفحتين فيهما طلبان و50 عبر assertNumQueries(2). أبقِ التحضير خارج التأكيد.
+Which helper suits a reverse collection of many lines?|أي أداة تناسب مجموعة بنود عكسية متعددة؟
+prefetch_related
+select_related
+order_by
+The parent has many children.|للأصل عدة فروع.
+Prefetch retrieves the collection separately. A direct join would duplicate parent rows.|يجلب التحميل المسبق المجموعة منفصلة. الربط المباشر يكرر صفوف الأصل.
+After prefetching all lines a template calls lines.filter(active=True) for each order. What is likely?|بعد تحميل جميع البنود يطبق القالب مرشح النشاط لكل طلب. ما المتوقع؟
+Extra queries for the new filter|استعلامات إضافية للمرشح الجديد
+One in-memory filter with no more SQL|تصفية في الذاكرة دون SQL إضافي
+One new filtered query shared by all orders automatically|استعلام واحد مرشّح يُشارك آلياً لكل الطلبات
+A new filtered queryset does not generally reuse the cached all() result. Prefetch the intended filtered set to a dedicated attribute.|الاستعلام المرشّح الجديد لا يعيد عادة استخدام النتيجة الكاملة. حمّل المجموعة المرشحة في خاصية مخصصة.
+
+GraphQL Resolver Design|تصميم محللات GraphQL
+Mobile needs only order IDs and totals while desktop also shows line items.|يحتاج الهاتف معرّفات الطلبات والمبالغ ويعرض الحاسوب البنود أيضاً.
+A GraphQL schema declares available fields and their types. The client selects a shape. Resolvers obtain values and enforce access rules. A small response can still require expensive backend work.|يحدد مخطط GraphQL الحقول وأنواعها ويختار العميل شكل الرد. تجلب المحللات القيم وتطبق الصلاحيات. قد يحتاج رد صغير عملاً مكلفاً في الخلفية.
+Paginate collections, cap requested sizes and batch repeated loads per request. A cache shared across users without authorization scope can return the wrong data. Consider nested fan-out when estimating query cost.|قسّم المجموعات إلى صفحات وحدّد الأحجام واجمع القراءات المتكررة في كل طلب. التخزين المشترك دون نطاق الصلاحيات قد يعيد بيانات خاطئة. احسب تضاعف الفروع المتداخلة.
+query Inbox {\n  myOrders(first: 10) {\n    id\n    lines(first: 5) { product { name } }\n  }\n}
+Root|الجذر
+myOrders derives the user from the request and caps the page size on the server.|يستمد الجذر المستخدم من الطلب ويحد حجم الصفحة في الخادم.
+Nested|التداخل
+Ten orders times five lines can request fifty product resolutions.|عشرة طلبات بخمسة بنود قد تحتاج خمسين عملية جلب منتج.
+Batch|التجميع
+Collect permitted IDs, fetch together and map back in requested order, including missing entries.|اجمع المعرّفات المسموحة واجلبها معاً وأعد ترتيبها مع معالجة المفقود.
+Why can one HTTP request still be slow?|لماذا يبطؤ طلب HTTP واحد؟
+Resolvers may make many database round trips. Measure resolver calls and downstream latency independently.|قد تجري المحللات اتصالات كثيرة بالقاعدة. قس الاستدعاءات وزمن الخدمات التابعة منفصلين.
+What limits the number of returned lines per order here?|ما الذي يحد عدد البنود لكل طلب؟
+A server-enforced page size honoring first: 5|حجم صفحة يفرضه الخادم ويحترم طلب خمسة
+The first: 10 argument on myOrders|الوسيط first: 10 على myOrders
+Choosing only name|اختيار الاسم فقط
+Field width differs from collection length.|عرض الحقول مختلف عن طول المجموعة.
+Selecting name narrows each product. Pagination restricts how many child objects are visited.|اختيار الاسم يصغّر كل منتج. تقسيم الصفحات يقيّد عدد العناصر.
+Twenty shops return ten orders with five lines each. Maximum line count?|عشرون متجراً لكل منها عشرة طلبات بخمسة بنود. ما الحد الأقصى للبنود؟
+1000
+35
+200
+Nested collection bounds multiply. Even a shallow-looking query can expand to 20 × 10 × 5 objects.|تُضرب حدود المجموعات المتداخلة. استعلام بسيط ظاهرياً يصل إلى 20 × 10 × 5 عناصر.
+
+Firebase & Firestore Rules|قواعد Firebase وFirestore
+Each learner wants private notes synced from a mobile client.|يريد كل متعلم مزامنة ملاحظات خاصة من الهاتف.
+Firestore stores documents in collections. Direct client access shifts enforcement to security rules. In a user-scoped path, compare the authenticated identity to the path owner. Keep privileges narrow and test denied operations in an emulator.|يخزن Firestore المستندات في مجموعات. الوصول المباشر من العميل يجعل القواعد مسؤولة عن الإنفاذ. قارن هوية المستخدم بمالك المسار. ضيّق الأذونات واختبر الرفض في المحاكي.
+Rules evaluate whether the entire query is allowed. They cannot act as a post-query filter. Server client libraries use different authority via IAM, so backend handlers must enforce their own user-level policy.|تقيّم القواعد صلاحية الاستعلام كاملاً ولا تعمل كمرشح بعده. تستخدم مكتبات الخادم صلاحيات IAM مختلفة فعلى الخادم فرض سياسة المستخدم بنفسه.
+match /users/{uid}/notes/{noteId} {\n  allow read: if request.auth != null\n              && request.auth.uid == uid;\n}
+Path|المسار
+A note under users/abc belongs to the abc namespace.|تتبع الملاحظة تحت users/abc نطاق abc.
+Identity|الهوية
+The authenticated UID must equal abc. Anonymous requests fail the first condition.|يجب تطابق المعرّف مع abc. يفشل الزائر في الشرط الأول.
+Operation|العملية
+This excerpt allows reads only. Check all matching rules, since another allow can grant access.|المقتطف يسمح بالقراءة فقط. افحص كل القواعد المطابقة فقد تمنح قاعدة أخرى إذناً.
+How would you test the read rule?|كيف تختبر قاعدة القراءة؟
+Seed one note, then read as owner, another user and signed-out client. Expect one success and two denials.|أنشئ ملاحظة واقرأ كمالك ومستخدم آخر وزائر. توقّع نجاحاً ورفضين.
+Can the owner write under this rule alone?|هل يكتب المالك بهذه القاعدة وحدها؟
+No, it grants read only|لا، تمنح القراءة فقط
+Yes, read includes write|نعم، تشمل القراءة الكتابة
+Yes, if the incoming owner ID matches the path|نعم إن طابق المالك المرسل المسار
+Look at the operation name.|انظر لاسم العملية.
+Permissions apply to specific operations. Writes need separate conditions including validation of incoming fields.|الأذونات تخص عمليات محددة. تتطلب الكتابة شروطاً أخرى تشمل فحص الحقول الجديدة.
+A broad client query may return private documents outside its scope. What should change?|استعلام واسع قد يعيد مستندات خاصة خارج نطاق العميل. ما التعديل؟
+Constrain the query to the authorized path|قيّد الاستعلام بالمسار المسموح
+Hide unauthorized rows after rendering|أخف الصفوف بعد العرض
+Expect rules to trim results|توقّع أن تحذف القواعد النتائج
+Firestore evaluates possible results and can reject the whole query. The client query must fit the rule.|يقيّم Firestore النتائج الممكنة وقد يرفض الاستعلام كله. يجب أن يتوافق الاستعلام مع القاعدة.

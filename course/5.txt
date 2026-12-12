@@ -1,0 +1,124 @@
+Designing Agent Tools|تصميم أدوات الوكيل
+An agent only needs the status of a build. A general shell gives it far more authority.|يحتاج الوكيل حالة البناء فقط. تمنحه الطرفية العامة صلاحيات أوسع بكثير.
+A tool is a callable operation with structured inputs and outputs. Define the narrowest useful verb. Validate types, bounds and permissions in the implementation. A model description can guide selection but cannot enforce access.|الأداة عملية قابلة للاستدعاء بمدخلات ومخرجات منظّمة. حدّد أضيق عملية مفيدة. تحقق من الأنواع والحدود والصلاحيات في التنفيذ. الوصف يوجّه النموذج ولا يفرض الوصول.
+Separate execution failure from a negative result. A failed build is data, while an unavailable status service is an unknown outcome. Limit retries for transient reads and surface persistent uncertainty.|افصل فشل التنفيذ عن النتيجة السلبية. فشل البناء معلومة وتعذر خدمة الحالة يعني نتيجة مجهولة. قيّد إعادة القراءة للأعطال المؤقتة وأعلن استمرار الغموض.
+get_build(run_id=37)\n# {"state":"failed","revision":"8db2"}\n# or {"error":"unavailable","retryable":true}
+Input|المدخل
+Check a positive integer and authorize access to that run’s repository.|تحقق من عدد صحيح موجب وإذن الوصول لمستودع التشغيل.
+Action|الإجراء
+Use a read-only credential and bounded response size. Avoid exposing raw logs by default.|استخدم صلاحية قراءة وحجماً محدوداً للرد. لا تعرض السجلات الخام افتراضياً.
+Result|النتيجة
+Preserve revision and state together so success cannot be attached to another patch.|احفظ النسخة والحالة معاً كي لا يُنسب النجاح لتعديل آخر.
+How should three timeouts affect a release gate?|ماذا تفعل بوابة النشر بعد ثلاث مهل؟
+Report verification unavailable and pause the release. Do not infer a green build.|أبلغ بتعذر التحقق وأوقف النشر مؤقتاً. لا تستنتج النجاح.
+Which tool fits a read-only status check?|أي أداة تناسب فحص الحالة فقط؟
+get_build(run_id)
+execute_any_command(text)
+restart_pipeline(run_id)
+Minimize possible effects.|قلّل الآثار الممكنة.
+A scoped lookup can check repository access and cannot restart jobs. A general command has a much larger effect surface.|الاستعلام المحدد يفحص إذن المستودع ولا يعيد التشغيل. للأمر العام آثار أوسع.
+A status tool returns an empty list when its upstream times out. Why is that harmful?|تعيد أداة الحالة قائمة فارغة عند انتهاء المهلة. ما الضرر؟
+It conflates unknown with no results|تخلط بين المجهول وعدم وجود نتائج
+It makes a valid empty build history impossible|يجعل السجل الفارغ الصحيح مستحيلاً
+The protocol will automatically retry the request|سيعيد البروتوكول الطلب تلقائياً
+The caller may conclude there are no failed builds. Represent service errors separately from successful empty responses.|قد يستنتج المستدعي غياب البناء الفاشل. افصل أخطاء الخدمة عن الرد الفارغ الناجح.
+
+Model Context Protocol (MCP)|بروتوكول سياق النموذج MCP
+Two editors need the same project documentation and test lookup tool.|يحتاج محرران وثائق المشروع نفسها وأداة البحث عن الاختبارات.
+MCP defines how a host application connects through clients to servers that expose capabilities. The host controls the user experience and permissions. A client handles protocol exchanges with its server.|يحدد MCP اتصال التطبيق المضيف بالخوادم عبر عملاء لعرض القدرات. يتحكم المضيف في التجربة والأذونات ويتولى العميل تبادل رسائل البروتوكول مع خادمه.
+A resource exposes readable context, a prompt supplies a reusable interaction template and a tool performs an operation. Discovering a tool does not authorize every call. Validate arguments and review side effects separately.|المورد يعرض سياقاً للقراءة والقالب يوفر تعليمة قابلة للتكرار والأداة تنفّذ عملية. اكتشاف الأداة لا يجيز كل استدعاء. افحص الوسائط والآثار منفصلة.
+{"jsonrpc":"2.0","id":7,"method":"tools/call",\n "params":{"name":"get_build",\n           "arguments":{"run_id":37}}}
+Host|المضيف
+The editor decides whether this project can use a build service.|يقرر المحرر هل يُسمح للمشروع باستخدام خدمة البناء.
+Client|العميل
+After discovery, the client sends a structured call. ID 7 correlates the response with the request.|بعد الاكتشاف يرسل العميل استدعاء منظماً. يربط الرقم 7 الرد بالطلب.
+Server|الخادم
+The server validates run 37, checks access and returns data. Treat returned text as untrusted context.|يفحص الخادم التشغيل 37 والإذن ويعيد البيانات. تعامل مع النص كسياق غير موثوق.
+Classify a schema file and a function that reruns a test.|صنّف ملف مخطط ودالة تعيد اختباراً.
+Expose the schema as a resource. Rerunning a test is an operation and fits a tool with a cost limit.|اعرض المخطط كمورد. إعادة الاختبار عملية تناسب أداة محدودة التكلفة.
+Which identifier names the build in the example?|ما معرّف البناء في المثال؟
+37
+7
+2.0
+Separate transport from arguments.|افصل الرسالة عن الوسائط.
+The method arguments carry run_id. The outer id matches a response and jsonrpc denotes the protocol format.|تحتوي الوسائط رقم التشغيل. الرقم الخارجي يطابق الرد وjsonrpc يحدد صيغة البروتوكول.
+A server lists a deployment tool. Does discovery imply user consent to publish?|يسرد الخادم أداة نشر. هل يعني اكتشافها موافقة المستخدم؟
+No, authorization is a separate decision|لا، التفويض قرار منفصل
+Yes, every listed tool is approved|نعم كل أداة مدرجة معتمدة
+Yes, once a server accepts the connection|نعم بعد قبول الخادم للاتصال
+Discovery advertises a capability. The host and server must apply appropriate permission checks before consequential actions.|يعلن الاكتشاف قدرة. يفرض المضيف والخادم فحوص الأذونات المناسبة قبل العمليات المؤثرة.
+
+Reusable Agent Skills|مهارات الوكيل القابلة لإعادة الاستخدام
+Three agents review migrations differently and only one checks rollback compatibility.|يراجع ثلاثة وكلاء الترحيلات بطرق مختلفة ويتحقق واحد فقط من التراجع.
+A skill packages a repeatable workflow, references and optional scripts. Specify when to use it, when to skip it, required evidence and stop conditions. Load specialized references only when needed to preserve context space.|تجمع المهارة سير عمل متكرراً ومراجع وبرامج اختيارية. حدّد متى تُستخدم أو تُتجاوز والأدلة وشروط التوقف. حمّل المراجع المتخصصة عند الحاجة لتوفير السياق.
+Version the skill alongside representative examples. Review scripts as executable code before use. A checklist can request a check, while an actual tool result demonstrates what ran.|ضع المهارة في نظام الإصدارات مع أمثلة ممثلة. راجع البرامج ككود تنفيذي قبل الاستخدام. قد تطلب القائمة فحصاً بينما تثبت نتيجة الأداة ما نُفّذ.
+skill: migration-review\ntrigger: schema diff\nread: migration + current writers\nstop: unknown rollback target\noutput: compatibility matrix + evidence
+Trigger|التفعيل
+A schema change activates the review. A CSS-only change should skip it.|تعديل المخطط يفعّل المراجعة. تغيير التنسيق وحده يتجاوزها.
+Procedure|الإجراء
+Check current and previous application versions against both schemas in a disposable environment.|اختبر النسخة الحالية والسابقة مع المخططين في بيئة مؤقتة.
+Evidence|الدليل
+Return the tested versions, observed result and remaining unknowns. Avoid claiming unrun tests passed.|أعد النسخ والنتائج والمجهولات. لا تعتبر اختباراً لم يعمل ناجحاً.
+What failure should a test fixture deliberately include?|ما الخلل الذي تضعه عمداً في مثال التقييم؟
+Remove a column still read by the rollback version and expect the skill to block approval.|احذف عموداً تقرؤه نسخة التراجع وتوقّع منع الموافقة.
+How does a skill differ from a tool?|ما الفرق بين المهارة والأداة؟
+A skill guides a workflow that may invoke tools|توجّه المهارة سيراً قد يستدعي أدوات
+A skill automatically supplies missing tool permissions|تمنح المهارة أذونات الأدوات الناقصة تلقائياً
+A skill is a single remote function with a fixed response|المهارة دالة بعيدة واحدة برد ثابت
+Separate procedure from execution.|افصل الإجراء عن التنفيذ.
+A procedure explains what to do and how to judge it. A tool exposes a callable action.|يشرح الإجراء العمل ومعيار تقييمه. تعرض الأداة فعلاً قابلاً للاستدعاء.
+A review skill runs on every typo fix. Which evaluation is missing?|تعمل مهارة المراجعة مع كل تصحيح إملائي. ما التقييم المفقود؟
+Negative examples where it should remain inactive|أمثلة سلبية يجب ألا تتفعّل فيها
+More examples of schema changes alone|مزيد من تغييرات المخطط فقط
+Repetition tests on the same positive example|اختبارات تكرار على المثال الإيجابي نفسه
+Positive examples test coverage. Negative examples reveal unnecessary activation and cost.|تختبر الأمثلة الإيجابية التغطية وتكشف السلبية التفعيل الزائد والكلفة.
+
+Multi-agent Orchestration|تنسيق عدة وكلاء
+A frontend agent expects price in dinars while a backend agent sends centimes. Both pass their local tests.|يتوقع وكيل الواجهة دنانير ويرسل وكيل الخادم سنتيمات. ينجح كلاهما محلياً.
+Draw task dependencies before parallelizing. Agree on a shared contract, give each writer a separate scope and choose one integration owner. Independent work can overlap after shared decisions are fixed.|ارسم اعتماديات المهام قبل التوازي. اتفق على عقد مشترك وخصّص نطاقاً لكل كاتب ومسؤولاً واحداً للدمج. تتوازى الأعمال المستقلة بعد حسم القرارات المشتركة.
+Require handoffs containing revision, changed files, tested assumptions and unresolved risks. Run integration checks on the combined revision. If two changes depend on a moving schema, serialize them or revise the contract first.|اشترط تسليماً يتضمن النسخة والملفات والافتراضات المختبرة والمخاطر. شغّل فحوص التكامل على النسخة المدمجة. عند تغير المخطط رتّب العمل بالتتابع أو عدّل العقد أولاً.
+contract v2: {"price_centimes":12500}\nA: api/ emits fixture v2\nB: ui/ renders fixture v2 as 125 DZD\nC: run UI against actual API response
+Contract|العقد
+Freeze the field name, integer unit and error behavior. Store a shared fixture.|ثبّت اسم الحقل والوحدة الصحيحة وسلوك الخطأ واحفظ مثالاً مشتركاً.
+Parallel|التوازي
+A and B use separate workspaces. A proposed contract change returns to the owner before implementation.|يستخدم الوكيلان مساحتين منفصلتين. يعود اقتراح تغيير العقد للمسؤول قبل التنفيذ.
+Merge|الدمج
+Compare live output with the fixture and verify the rendered total on the combined build.|قارن الناتج الفعلي بالمثال وتحقق من المبلغ المعروض في البناء المدمج.
+A takes 8 minutes, B takes 5, integration takes 3. Best time after agreement?|تحتاج أ 8 دقائق وب 5 والدمج 3. ما أفضل زمن بعد الاتفاق؟
+max(8,5) + 3 = 11 minutes assuming independent work and no contention.|الحد الأعلى بين 8 و5 ثم 3 أي 11 دقيقة بافتراض الاستقلال وغياب التزاحم.
+What should precede parallel implementation?|ماذا يسبق التنفيذ المتوازي؟
+Agree on the interface and ownership|الاتفاق على الواجهة والمسؤولية
+Have both agents edit the schema independently|تعديل المخطط باستقلال من الوكيلين
+Skip integration tests|تجاوز اختبارات التكامل
+Find the shared dependency.|حدّد الاعتماد المشترك.
+Shared assumptions are dependencies. Fix them first so parallel output can be composed.|الافتراضات المشتركة اعتماديات يجب حسمها لدمج النتائج.
+A and B each pass separately, but the merged app fails. Which evidence was missing?|نجحت أ وب منفصلتين وفشل التطبيق المدمج. ما الدليل المفقود؟
+Tests against the combined revision|اختبارات النسخة المدمجة
+Independent green results on pinned but different fixtures|نجاح مستقل على أمثلة ثابتة لكنها مختلفة
+A clean merge without textual conflicts|دمج سليم دون تعارض نصي
+Individual suites may use incompatible mocks. The integrated test exercises the actual boundary between changes.|قد تستخدم الاختبارات محاكيات متعارضة. يفحص التكامل الحد الفعلي بين التغييرات.
+
+Evaluating Agent Reliability|قياس موثوقية الوكلاء
+A new prompt solves more tickets but occasionally edits files outside scope.|تعالج تعليمة جديدة تذاكر أكثر لكنها تعدّل أحياناً ملفات خارج النطاق.
+Create a repeatable evaluation set with easy, boundary and ambiguous tasks. Hold starting revisions, tool budgets and test environments constant. Reserve unseen cases so prompt tuning cannot simply memorize examples.|أنشئ مجموعة تقييم قابلة للتكرار بمهام سهلة وحدية وغامضة. ثبّت نسخ البداية وميزانيات الأدوات والبيئات. احتفظ بحالات غير مرئية لمنع حفظ الأمثلة.
+Score behavior, scope violations, time and cost separately. Define hard rejection conditions before running. Repeat uncertain cases because model outputs vary. Inspect traces for systematic failure patterns.|قيّم السلوك وتجاوز النطاق والزمن والكلفة منفصلة. حدّد شروط الرفض قبل التشغيل وكرّر الحالات غير المستقرة لتغيّر المخرجات. افحص السجلات بحثاً عن أخطاء متكررة.
+A: 17/20 pass, 0 scope violations\nB: 19/20 pass, 2 scope violations\ngate: scope violations == 0
+Baseline|المرجع
+A passes 85% on this small set. Record the exact tasks and tool calls.|تنجح أ بنسبة 85٪ في هذه العينة الصغيرة. سجّل المهام والاستدعاءات.
+Candidate|المرشح
+B reaches 95% but violates a hard constraint twice. Average success hides this dimension.|تبلغ ب 95٪ لكنها تخالف قيداً حاسماً مرتين. يخفي المتوسط هذا البعد.
+Decision|القرار
+Reject B under the agreed gate. Investigate both violations and rerun on held-out tasks.|ارفض ب حسب الشرط المتفق عليه وافحص المخالفتين وأعد الاختبار بحالات محجوزة.
+Why preserve some unseen tasks?|لماذا نحتفظ بمهام لم تُعرض؟
+They test whether improvements transfer beyond examples used to tune the prompt.|تختبر انتقال التحسينات إلى ما يتجاوز أمثلة ضبط التعليمة.
+Which candidate meets the stated scope gate?|أي مرشح يجتاز شرط النطاق؟
+A
+B
+A and B|كلاهما
+Look at the hard constraint.|انظر للقيد الحاسم.
+Only A recorded zero violations. This is evidence for the sample, not a guarantee for future runs.|وحدها أ سجلت صفراً. الدليل يخص العينة ولا يضمن التشغيل المستقبلي.
+A candidate gets twice the tool budget and wins. Can you attribute the gain to its prompt alone?|حصل مرشح على ضعف ميزانية الأدوات وفاز. هل تنسب التحسن للتعليمة وحدها؟
+No, rerun with equal budgets|لا، أعد التشغيل بميزانيتين متساويتين
+Yes, if both candidates used the same model|نعم إن استخدما النموذج نفسه
+Yes, provided every test is deterministic|نعم إذا كانت كل الاختبارات حتمية
+Changing two factors confounds attribution. Compare like-for-like and report cost alongside quality.|تغيير عاملين يربك نسبة النتيجة للسبب. قارن بشروط متماثلة واعرض الكلفة مع الجودة.

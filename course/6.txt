@@ -1,0 +1,124 @@
+Architecture & Boundaries|المعمارية وحدود المسؤولية
+Cancelling a booking requires changes to an HTTP view, a management command and a support script.|يتطلب إلغاء حجز تغييرات في دالة ويب وأمر إدارة وبرنامج دعم.
+Separate transport from application policy. Adapters parse input and translate errors. An application service owns the use case and invokes persistence. A domain rule can be a small pure function that accepts explicit time and state.|افصل النقل عن سياسة التطبيق. تحلّل المهايئات المدخلات وتترجم الأخطاء. تدير خدمة التطبيق حالة الاستخدام وتستدعي التخزين. يمكن أن تكون قاعدة المجال دالة نقية تتلقى الوقت والحالة صراحة.
+A modular monolith lets these boundaries share a process and transaction. Extract a network service when independent scaling, ownership or failure isolation justifies added latency, retries and consistency work.|يتيح التطبيق الأحادي المعياري مشاركة العملية والمعاملة. افصل خدمة شبكية عندما يبرر التوسع المستقل أو الملكية أو عزل الأعطال كلفة التأخير والإعادة والاتساق.
+def cancel(actor, booking_id, now, repo):\n    booking = repo.lock_for_actor(actor, booking_id)\n    ensure_cancellable(booking, now)\n    repo.mark_cancelled(booking)
+Adapter|المهايئ
+The HTTP handler supplies the authenticated actor and translates a policy refusal to an API error.|تمرر الواجهة الهوية الموثقة وتحول رفض السياسة لخطأ برمجي.
+Service|الخدمة
+Run this sequence inside a transaction. All entry points call the same policy under the lock.|نفّذ التسلسل ضمن معاملة. تستدعي كل المداخل السياسة نفسها تحت القفل.
+Domain|المجال
+Test the cancellation deadline with fixed dates without starting a web server.|اختبر مهلة الإلغاء بتواريخ ثابتة دون تشغيل خادم.
+Where should an admin override live?|أين تضع استثناء المدير؟
+Model an explicitly authorized, audited policy branch in the service so all adapters apply it consistently.|ضع فرع سياسة صريحاً ومأذوناً ومسجّلاً في الخدمة لتطبيقه عبر كل المداخل.
+What prevents different rules in CLI and HTTP?|ما الذي يمنع اختلاف القواعد بين الطرفية والويب؟
+One shared application use case|حالة استخدام مشتركة
+Two copied view functions|دالتا عرض منسوختان
+One shared database with separate rule implementations|قاعدة مشتركة وتنفيذ منفصل للقواعد
+Find the decision owner.|حدّد صاحب القرار.
+A shared service gives both entry points one policy implementation and one place for regression tests.|تمنح الخدمة المشتركة المدخلين تنفيذاً واحداً ومكاناً موحداً للاختبار.
+A small team splits a single transactional workflow across five network services. Which cost appears?|فريق صغير يقسّم معاملة واحدة عبر خمس خدمات. ما الكلفة الجديدة؟
+Partial failures and cross-service consistency|الأعطال الجزئية والاتساق بين الخدمات
+One local transaction covers every remote write|معاملة محلية واحدة تشمل كل الكتابات البعيدة
+Guaranteed lower latency with shorter functions|ضمان تأخير أقل بدوال أقصر
+Network calls can complete independently. A local database transaction cannot roll back remote effects by itself.|تكتمل الاتصالات مستقلة. معاملة القاعدة المحلية لا تتراجع عن الآثار البعيدة وحدها.
+
+Docker & Nginx|حاويات Docker وNginx
+A Django container responds locally but the public endpoint returns 502.|تستجيب حاوية Django محلياً لكن المسار العام يعيد 502.
+A Docker image packages a filesystem and startup instructions. A running container has its own network context. In a separate Nginx container, localhost normally points back to Nginx. Use the application service name on a shared network.|تجمع صورة Docker الملفات وتعليمات البدء. للحاوية العاملة سياق شبكي خاص. داخل حاوية Nginx منفصلة يشير localhost عادةً إلى Nginx نفسه. استخدم اسم خدمة التطبيق على شبكة مشتركة.
+Nginx can terminate TLS and forward HTTP to a production application server. Bind that server to the container interface and keep its port internal. Validate hosts at the edge and app. Only trust forwarded headers set by a trusted proxy.|يستطيع Nginx إنهاء TLS وتمرير HTTP إلى خادم تطبيق إنتاجي. اربط الخادم بواجهة الحاوية وأبقِ المنفذ داخلياً. افحص المضيف عند الطرف والتطبيق وثق فقط بالترويسات التي يضبطها وكيل موثوق.
+# Nginx location excerpt\nlocation / {\n    proxy_pass http://web:8000;\n    proxy_set_header Host $host;\n    proxy_set_header X-Forwarded-Proto $scheme;\n}
+Edge|الطرف
+Check the proxy error log for connection refusal, name resolution or an invalid upstream response.|افحص سجل الوكيل لرفض الاتصال أو فشل الاسم أو رد علوي غير صالح.
+Network|الشبكة
+Verify web resolves on the shared container network and the process listens on port 8000.|تحقق من حل اسم web في الشبكة المشتركة واستماع العملية على 8000.
+Process|العملية
+Inspect startup errors and readiness. A running container can still be unable to serve requests.|افحص أخطاء البدء والجاهزية. قد تعمل الحاوية دون القدرة على خدمة الطلبات.
+Why keep uploaded files outside the writable container layer?|لماذا نحتفظ بالملفات المرفوعة خارج طبقة الحاوية؟
+Replacing a container can discard that layer. Use durable storage with backups and tested restoration.|استبدال الحاوية قد يمحو الطبقة. استخدم تخزيناً دائماً ونسخاً احتياطية مع اختبار الاستعادة.
+Which upstream matches a separate Compose service named web?|أي مسار يناسب خدمة Compose منفصلة اسمها web؟
+http://web:8000
+http://localhost:8000
+http://web:80
+Think about network namespaces.|فكّر في نطاقات الشبكة.
+Service discovery resolves web on the shared network. Loopback refers to the proxy container in this topology.|يُحل اسم الخدمة عبر الشبكة المشتركة. العنوان المحلي يعود لحاوية الوكيل في هذا التصميم.
+A container process exists but migrations have failed. What should prevent traffic?|تعمل العملية لكن الترحيلات فشلت. ما الذي يمنع المرور؟
+A readiness gate that checks required schema compatibility|شرط جاهزية يفحص توافق المخطط المطلوب
+A check that the application port accepts TCP|فحص أن منفذ التطبيق يقبل TCP
+A successful image build in CI|نجاح بناء الصورة في التكامل المستمر
+Process existence is a weak signal. Readiness should reflect the ability to serve the release’s essential requests.|وجود العملية إشارة ضعيفة. يجب أن تعكس الجاهزية القدرة على خدمة الطلبات الأساسية.
+
+Redis & Cache Consistency|Redis واتساق الذاكرة المؤقتة
+One shop sees a menu in the wrong language after another customer visits.|يرى متجر قائمة بلغة خاطئة بعد زيارة عميل آخر.
+In cache-aside, read Redis first. On a miss fetch from the source of truth and cache the result with an expiry. Include every dimension that changes the output in the key, such as tenant, locale and menu revision.|اقرأ Redis أولاً وعند الغياب اجلب من المصدر الأصلي وخزّن بصلاحية زمنية. ضمّن كل بُعد يغيّر النتيجة في المفتاح مثل المتجر واللغة ونسخة القائمة.
+Expiry bounds how long a cached value lives. It cannot guarantee immediate freshness. After a committed edit, invalidate or advance the revision. For stock decisions recheck authoritative state in the write transaction.|تحد الصلاحية مدة بقاء القيمة ولا تضمن حداثتها فوراً. بعد حفظ تعديل أبطل القيمة أو غيّر النسخة. للمخزون أعد فحص المصدر ضمن معاملة الكتابة.
+key = f"menu:{shop}:{locale}:{revision}"\nvalue = cache.get(key)\nif value is None:\n    value = load_menu(shop, locale)\n    cache.set(key, value, ex=60)
+Key|المفتاح
+Shop 2 in Arabic at revision 8 maps to menu:2:ar:8. English uses a different entry.|المتجر 2 بالعربية في النسخة 8 يقابله menu:2:ar:8. للإنجليزية سجل مختلف.
+Miss|الغياب
+Fetch and serialize the menu on a miss. An empty menu may be valid, so compare explicitly with None.|اجلب القائمة وسلسلها عند الغياب. القائمة الفارغة قد تكون صالحة فقارن مع None.
+Refresh|التحديث
+After revision 9 commits, new reads use the new key. Let old entries expire.|بعد حفظ النسخة 9 تستخدم القراءات المفتاح الجديد وتنتهي القديمة تلقائياً.
+What happens if 500 clients miss together?|ماذا يحدث إذا غابت القيمة لـ500 عميل معاً؟
+They may all query the database. Coalesce concurrent loads for the same key and stagger expiries.|قد تستعلم جميعاً. ادمج التحميلات المتزامنة للمفتاح نفسه ونوّع أوقات الانتهاء.
+Which key isolates language and shop?|أي مفتاح يعزل اللغة والمتجر؟
+menu:shop:locale:revision
+menu:locale
+menu:revision
+Vary one input at a time.|غيّر مدخلاً واحداً كل مرة.
+A shared locale alone mixes shops and a shared revision alone mixes both languages and shops.|اللغة وحدها تخلط المتاجر والنسخة وحدها تخلط اللغات والمتاجر.
+A cached page shows one available seat. What authorizes the final sale?|تعرض الصفحة المخزنة مقعداً متاحاً. ما الذي يجيز البيع النهائي؟
+An atomic reservation against authoritative inventory|حجز ذري على المخزون الأصلي
+A cache hit under 60 seconds old|قراءة مخزنة عمرها أقل من دقيقة
+A second read from the same cache key|قراءة ثانية من مفتاح التخزين نفسه
+Another sale can occur within the expiry window. Inventory correctness belongs at the write boundary.|يمكن أن يتم بيع آخر ضمن الصلاحية. تُفرض صحة المخزون عند الكتابة.
+
+System Design & Job Queues|تصميم الأنظمة وطوابير العمل
+A payment commits but the worker crashes before sending the receipt.|يُحفظ الدفع وتتعطل العملية قبل إرسال الإيصال.
+Writing the order and publishing a job separately creates a gap. The transactional outbox stores a pending event in the same database transaction as the order. A relay later publishes committed events.|تؤدي كتابة الطلب ونشر المهمة منفصلين إلى فجوة. يخزّن صندوق الصادر حدثاً معلّقاً في معاملة الطلب نفسها ثم ينشر وسيط الأحداث المحفوظة.
+A relay may publish twice if it crashes before marking success. Use stable event IDs and idempotent consumers. For external email, use provider-supported deduplication where available or reconcile ambiguous sends. A local flag alone cannot guarantee exactly-once delivery.|قد ينشر الوسيط مرتين إذا تعطّل قبل تسجيل النجاح. استخدم معرّفات ثابتة ومستهلكين يتحملون التكرار. للبريد استخدم منع التكرار لدى المزود إن توفر أو طابق الإرسال المجهول. علامة محلية وحدها لا تضمن التسليم مرة واحدة.
+BEGIN;\nINSERT INTO orders(id) VALUES (92);\nINSERT INTO outbox(event_id, order_id) VALUES ('receipt-92', 92);\nCOMMIT;
+Commit|الحفظ
+If the second insert fails, roll back both. No order should silently lose its event.|إذا فشل الإدخال الثاني تراجع عن كليهما. لا يفقد الطلب حدثه بصمت.
+Relay|الوسيط
+Read committed pending events, publish and record success. Monitor the oldest pending event’s age.|اقرأ الأحداث المعلّقة المحفوظة وانشر وسجّل النجاح. راقب عمر أقدم حدث معلّق.
+Consume|الاستهلاك
+On duplicate delivery, reuse receipt-92 as the provider’s deduplication key when supported.|عند التكرار أعد استخدام receipt-92 كمفتاح منع الازدواج لدى المزود إذا دعمه.
+A queue receives 30 jobs/s and processes 24/s. Growth after one minute?|تصل 30 مهمة في الثانية وتُعالج 24. ما الزيادة بعد دقيقة؟
+(30 − 24) × 60 = 360 jobs. More backlog means longer waits even if no worker reports an error.|الفرق 6 في 60 يساوي 360 مهمة. يتزايد الانتظار حتى لو لم تُسجل أخطاء.
+What does the outbox make atomic?|ماذا يضمن صندوق الصادر ذرياً؟
+Order and durable intent to send|الطلب ونية الإرسال المحفوظة
+Order and external email delivery|الطلب وتسليم البريد الخارجي
+Publishing and recording the broker acknowledgment|النشر وتسجيل تأكيد الوسيط
+Identify the transaction boundary.|حدّد حدود المعاملة.
+Both inserts share a database transaction. Publishing and external delivery happen later and need failure handling.|يشترك الإدخالان في معاملة. يأتي النشر والتسليم لاحقاً ويتطلبان معالجة الفشل.
+A relay published successfully but crashed before recording success. What must consumers tolerate?|نشر الوسيط ثم تعطّل قبل تسجيل النجاح. ماذا يتوقع المستهلكون؟
+Redelivery of the same event ID|إعادة الحدث بالمعرّف نفسه
+Automatic rollback of the broker’s first delivery|تراجع تلقائي عن التسليم الأول للوسيط
+A guaranteed new event ID after every relay restart|معرّف جديد مضمون بعد كل إعادة تشغيل للوسيط
+The pending record can be selected again. Stable identity enables safe processing across multiple deliveries.|قد يُختار السجل المعلّق مجدداً. تتيح الهوية الثابتة معالجة التكرار بأمان.
+
+Deployment & Observability|النشر ومراقبة الأداء
+A release improves average response time but checkout complaints increase.|يحسّن إصدار متوسط زمن الرد لكن شكاوى الدفع تتزايد.
+Track traffic, errors, latency distributions and resource saturation per route and release. The 95th percentile is the latency threshold at or below which roughly 95% of observations fall. A fast majority can hide a painful tail.|تتبّع المرور والأخطاء وتوزيع التأخير وتشبع الموارد لكل مسار وإصدار. المئين 95 حد زمني تقع عنده أو تحته نحو 95٪ من القراءات. قد تخفي الأغلبية السريعة حالات بطيئة.
+A canary sends a small share of traffic to a candidate. Predefine an observation window, minimum sample and stop thresholds. Compare equivalent cohorts. Roll back only to a compatible version and verify recovery with the same metrics.|يرسل النشر التدريجي حصة صغيرة للنسخة المرشحة. حدّد نافذة رصد وحجماً أدنى وحدود توقف. قارن مجموعات متكافئة. تراجع فقط لنسخة متوافقة وتحقق من التعافي بالمقاييس نفسها.
+checkout • 10,000 requests per cohort\nstable: p95 320ms, errors 0.3%\ncanary: p95 890ms, errors 1.8%\nstop if p95 > 600ms or errors > 1%
+Detect|الاكتشاف
+The candidate breaches both thresholds. Stop expanding traffic and preserve traces from slow requests.|تجاوز المرشح الحدين. أوقف التوسع واحتفظ بآثار الطلبات البطيئة.
+Mitigate|التخفيف
+Route traffic back to the known compatible build and check order success rates.|أعد المرور للبناء المتوافق المعلوم وافحص نجاح الطلبات.
+Learn|التعلم
+Break traces into database, network and application spans. Add a regression workload for the expensive path.|قسّم الآثار إلى قاعدة وشبكة وتطبيق. أضف حملاً اختبارياً للمسار المكلف.
+How many extra errors occurred for the candidate?|كم عدد الأخطاء الإضافية للمرشح؟
+180 versus 30, or 150 additional errors for equal traffic. Check the underlying causes before retrying rollout.|180 مقابل 30 أي 150 خطأ إضافياً لمرور متساوٍ. افحص الأسباب قبل إعادة النشر.
+What should this canary do next?|ما الخطوة التالية لهذا النشر؟
+Stop rollout and mitigate|أوقف النشر وخفف الأثر
+Expand to all traffic|عمّم على كل المرور
+Ignore errors because the mean improved|تجاهل الأخطاء لتحسن المتوسط
+Apply the explicit gate.|طبّق الشرط الصريح.
+Both p95 and error rate exceed their limits. An improved mean cannot override either stop condition.|تجاوز المئين ومعدل الخطأ حديهما. تحسن المتوسط لا يلغي شرط التوقف.
+A candidate has 0 errors in 3 requests against a minimum sample of 1,000. Can it pass?|لم يسجل المرشح أخطاء في 3 طلبات والحد الأدنى 1000. هل ينجح؟
+Insufficient evidence, hold at limited exposure|الدليل غير كافٍ، أبقِ النطاق محدوداً
+Yes, the observed rate is zero|نعم فالمعدل صفر
+Combine old and candidate samples to reach the threshold|ادمج عينات النسخة القديمة والمرشحة لبلوغ الحد
+Three requests cannot satisfy the sampling gate. Continue bounded observation while monitoring safety thresholds.|ثلاثة طلبات لا تحقق شرط العينة. واصل الرصد المحدود مع مراقبة حدود السلامة.
